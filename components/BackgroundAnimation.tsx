@@ -1,7 +1,7 @@
 "use client";
-import React, { Suspense, useEffect, useRef, useState } from "react";
+import React, { Suspense, useRef, useEffect, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Text, useGLTF } from "@react-three/drei";
+import { Scroll, Text, useGLTF, useAnimations } from "@react-three/drei";
 import * as THREE from "three";
 import BackgroundWrapper from "./BackgroundWrapper";
 import { degreeToRadian } from "./degreeToRadianTools";
@@ -11,6 +11,7 @@ import HtmlPlane from "./HtmlPlane";
 import { montserratSubrayada } from "@/app/fonts/montserrat";
 import NextImage from "next/image";
 import { lobster } from "@/app/fonts/lobster";
+import { useScrollRange } from "./ScrollTrigger";
 type Vec3 = [number, number, number];
 type Vec2 = [number, number];
 
@@ -26,15 +27,13 @@ function FitModelWidth({
   object: THREE.Object3D;
   modelPosition: Vec3;
   screenOffset: Vec2;
-})
-{
+}) {
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
   const lastFit = useRef("");
   const [fitted, setFitted] = useState(false);
 
-  useFrame(() =>
-  {
+  useFrame(() => {
     const fitKey = `${size.width}|${size.height}|${modelPosition.join(",")}|${screenOffset.join(",")}`;
     if (lastFit.current === fitKey) return;
     lastFit.current = fitKey;
@@ -60,18 +59,18 @@ function FitModelWidth({
     const vertex = new THREE.Vector3();
     let distance = 0;
     let topEdge = -Infinity;
-    object.traverse((child) =>
-    {
+    object.traverse((child) => {
       if (!(child instanceof THREE.Mesh)) return;
       const positions = child.geometry.getAttribute("position");
       if (!positions) return;
-      for (let i = 0; i < positions.count; i++)
-      {
-        vertex.fromBufferAttribute(positions, i).applyMatrix4(child.matrixWorld);
+      for (let i = 0; i < positions.count; i++) {
+        vertex
+          .fromBufferAttribute(positions, i)
+          .applyMatrix4(child.matrixWorld);
         const depthOffset = vertex.z - modelCenter.z;
         distance = Math.max(
           distance,
-          Math.abs(vertex.x - modelCenter.x) / tanHalfH + depthOffset
+          Math.abs(vertex.x - modelCenter.x) / tanHalfH + depthOffset,
         );
         topEdge = Math.max(topEdge, vertex.y + depthOffset * tanHalfV);
       }
@@ -98,8 +97,7 @@ function PortfolioAmp({
 }: {
   modelPosition: Vec3;
   screenOffset: Vec2;
-})
-{
+}) {
   const { scene } = useGLTF("/3d/portfolio-amp2.glb");
 
   return (
@@ -111,41 +109,60 @@ function PortfolioAmp({
   );
 }
 
-function PortfolioPrinter()
-{
+function PortfolioPrinter() {
   const { scene } = useGLTF("/3d/portfolio-printer2.glb");
 
-  return (
-    <primitive object={scene}></primitive>
-  );
+  return <primitive object={scene}></primitive>;
 }
 
-function PortfolioComputer()
-{
+function PortfolioComputer() {
   const { scene } = useGLTF("/3d/portfolio-computer.glb");
 
+  return <primitive object={scene}></primitive>;
+}
+
+function PortfolioMe({
+  scrollProgress,
+}: {
+  scrollProgress: React.MutableRefObject<number>;
+}) {
+  const group = useRef<THREE.Group>(null);
+  const { scene, animations, nodes } = useGLTF("/3d/tommy.glb");
+  const { actions } = useAnimations(animations, group);
+
+  useEffect(() => {
+    if (actions) {
+      console.log("Available animations:", Object.keys(actions));
+    }
+  }, [actions]);
+
+  // Hooks must be called in the component body, not rendered as JSX.
+  useScrollRange(scrollProgress, {
+    from: 40,
+    onEnter: () => actions["ComputerAction"]?.play(),
+  });
+
   return (
-    <primitive object={scene}></primitive>
+    <>
+      <primitive ref={group} object={scene} dispose={null} />
+    </>
   );
 }
 
 export default function BackgroundAnimation({
   modelPosition = [0, 0, 0],
-  screenOffset = [0, 0]
+  screenOffset = [0, 0],
 }: {
   /** World-space position of the model. */
   modelPosition?: Vec3;
   /** Screen placement in NDC: x right, y up. [0, 0] keeps the default framing. */
   screenOffset?: Vec2;
   onKnobClick?: (label: string, index: number) => void;
-})
-{
+}) {
   const scrollProgress = useRef(0);
 
-  useEffect(() =>
-  {
-    return () =>
-    {
+  useEffect(() => {
+    return () => {
       document.body.style.cursor = "auto";
     };
   }, []);
@@ -166,10 +183,34 @@ export default function BackgroundAnimation({
             <ScrollMotion
               scrollProgress={scrollProgress}
               keyframes={[
+                [0, [0, 45, 0], [-30, 4, -1]],
+                [5, [0, 45, 0], [-1, 4, -1]],
+                [10, [0, 45, 0], [-1, 4, -1]],
+                [15, [0, 45, 0], [-1, 4, -1]],
+                [20, [0, 45, 0], [-30, -1.5, -15]],
+                [25, [0, 45, 0], [0, -1.5, -15]],
+                [30, [0, 45, 0], [0, -1.5, -15]],
+                [35, [0, 45, 0], [0, -1.5, -15]],
+                [40, [0, 45, 0], [-30, -1.5, -15]],
+                [45, [0, 135, 0], [0, -1.5, 0]],
+                [50, [0, 135, 0], [0, -1.5, 0]],
+                [55, [0, 135, 0], [0, -1.5, 0]],
+                [60, [0, 135, 0], [-30, -1.5, 0]],
+              ]}
+            >
+              <group scale={1}>
+                <PortfolioMe scrollProgress={scrollProgress} />
+              </group>
+            </ScrollMotion>
+            <ScrollMotion
+              scrollProgress={scrollProgress}
+              keyframes={[
                 [0, [0, 0, 0], [0, 0, 0]],
-                [10, [0, -45, 0], [5, 1, -10]],
-                [15, [0, -45, 0], [20, 1, -10]],
-              ]}>
+                [5, [0, -45, 0], [5, 1, -10]],
+                [15, [0, -45, 0], [5, 1, -10]],
+                [20, [0, -45, 0], [20, 1, -10]],
+              ]}
+            >
               <group position={modelPosition}>
                 <group rotation={[0, degreeToRadian(-90), 0]}>
                   <PortfolioAmp
@@ -185,11 +226,25 @@ export default function BackgroundAnimation({
                   renderPlane={false}
                 >
                   <div
-                    className={"text-neutral-200 w-full h-full flex items-end justify-start text-2xl font-bold gap-52"}
+                    className={
+                      "text-neutral-200 w-full h-full flex items-end justify-start text-2xl font-bold gap-52"
+                    }
                   >
-                    <div className={"flex pt-2 flex-col items-start justify-between h-full"}>
-                      <NextImage className="grayscale" src="/logo.svg" alt="Logo" width={32} height={32}></NextImage>
-                      <span className={montserratSubrayada.className}>Portfolio</span>
+                    <div
+                      className={
+                        "flex pt-2 flex-col items-start justify-between h-full"
+                      }
+                    >
+                      <NextImage
+                        className="grayscale"
+                        src="/logo.svg"
+                        alt="Logo"
+                        width={32}
+                        height={32}
+                      ></NextImage>
+                      <span className={montserratSubrayada.className}>
+                        Portfolio
+                      </span>
                     </div>
                     <ul className="uppercase text-sm flex text-center gap-2 pb-1 *:w-16">
                       <li>Tone</li>
@@ -206,7 +261,12 @@ export default function BackgroundAnimation({
                   pixelsPerUnit={200}
                   renderPlane={false}
                 >
-                  <div className={lobster.className + " text-neutral-200 h-full flex flex-col gap-20 *:text-2xl *:w-full *:flex *:items-center *:justify-center"}>
+                  <div
+                    className={
+                      lobster.className +
+                      " text-neutral-200 h-full flex flex-col gap-20 *:text-2xl *:w-full *:flex *:items-center *:justify-center"
+                    }
+                  >
                     <div className="h-86">
                       <span>Levi Meijer</span>
                     </div>
@@ -221,11 +281,12 @@ export default function BackgroundAnimation({
               scrollProgress={scrollProgress}
               keyframes={[
                 [0, [0, -45, 0], [20, 3.5, -15]],
-                [15, [0, -45, 0], [20, 3.5, -15]],
-                [20, [0, -45, 0], [-3, 3.5, -15]],
-                [30, [0, -45, 0], [-3, 3.5, -15]],
-                [35, [0, -45, 0], [20, 3.5, -15]],
-              ]}>
+                [20, [0, -45, 0], [20, 3.5, -15]],
+                [25, [0, -45, 0], [-3, 3.5, -15]],
+                [35, [0, -45, 0], [-3, 3.5, -15]],
+                [40, [0, -45, 0], [20, 3.5, -15]],
+              ]}
+            >
               <group rotation={[0, degreeToRadian(-90), 0]}>
                 <PortfolioPrinter />
               </group>
@@ -234,15 +295,16 @@ export default function BackgroundAnimation({
               scrollProgress={scrollProgress}
               keyframes={[
                 [0, [0, -45, 0], [20, 4, -5]],
-                [35, [0, -45, 0], [20, 4, -5]],
-                [40, [0, -45, 0], [4, 4, -5]],
-                [50, [0, -45, 0], [4, 4, -5]],
-                [55, [0, 0, 0], [0, 4, -5]],
-                [60, [0, 0, 0], [0, 4, 2]],
-                [80, [0, 0, 0], [0, 4, 2]],
-                [85, [0, 0, 0], [0, 4, -1]],
-                [90, [0, 0, 0], [0, 10, -1]],
-              ]}>
+                [40, [0, -45, 0], [20, 4, -5]],
+                [45, [0, -45, 0], [4, 4, -5]],
+                [55, [0, -45, 0], [4, 4, -5]],
+                [60, [0, 0, 0], [0, 4, -5]],
+                [65, [0, 0, 0], [0, 4, 2]],
+                [85, [0, 0, 0], [0, 4, 2]],
+                [90, [0, 0, 0], [0, 4, -1]],
+                [95, [0, 0, 0], [0, 10, -1]],
+              ]}
+            >
               <group rotation={[0, degreeToRadian(-90), 0]}>
                 <PortfolioComputer />
               </group>
